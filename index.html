@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API de Películas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #12151c;
+  --surface: #1b1f29;
+  --line: #2b3040;
+  --text: #eceae4;
+  --muted: #9aa0b0;
+  --amber: #f0b64a;
+  --danger: #e4675b;
+  --ok: #6fcf97;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f3f1ec; --surface: #ffffff; --line: #ddd8cc;
+    --text: #1d1f26; --muted: #666b78; --amber: #b9760a;
+    --danger: #bf3a2e; --ok: #2c7a4b;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font-family: 'Figtree', system-ui, sans-serif; line-height: 1.5;
+}
+header {
+  display: flex; flex-wrap: wrap; gap: 16px; align-items: end; justify-content: space-between;
+  max-width: 1200px; margin: 0 auto; padding: 40px 24px 24px;
+}
+h1 {
+  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+  font-weight: 800; font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1; margin: 0;
+}
+header p { margin: 6px 0 0; color: var(--muted); }
+.tools { display: flex; gap: 10px; flex-wrap: wrap; }
+input, button, select { font: inherit; }
+.buscar {
+  background: var(--surface); border: 1px solid var(--line); color: var(--text);
+  padding: 10px 14px; border-radius: var(--radius); min-width: 220px;
+}
+button {
+  cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--text);
+  padding: 10px 16px; border-radius: var(--radius); font-weight: 600;
+}
+button:hover { border-color: var(--muted); }
+button.primario { background: var(--amber); border-color: var(--amber); color: #1a1405; }
+button.peligro { color: var(--danger); }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+main { max-width: 1200px; margin: 0 auto; padding: 0 24px 64px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 24px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+.poster { position: relative; aspect-ratio: 2 / 3; background: var(--line); }
+.poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nota {
+  position: absolute; top: 10px; right: 10px; background: rgba(10,10,14,.85); color: var(--amber);
+  font-weight: 700; padding: 3px 9px; border-radius: 6px; font-size: .9rem;
+}
+.info { padding: 14px 14px 16px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.info h2 { font-family: 'Bricolage Grotesque', system-ui, sans-serif; font-size: 1.15rem; margin: 0; line-height: 1.2; }
+.info .dir { color: var(--muted); font-size: .92rem; }
+.info .meta { color: var(--muted); font-size: .85rem; }
+.acciones { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; }
+.acciones button { flex: 1; padding: 8px 10px; font-size: .9rem; }
+.vacio { text-align: center; color: var(--muted); padding: 64px 0; }
+
+dialog {
+  background: var(--surface); color: var(--text); border: 1px solid var(--line);
+  border-radius: 14px; padding: 0; width: min(520px, calc(100vw - 32px));
+}
+dialog::backdrop { background: rgba(5,6,10,.65); }
+.dlg { padding: 24px; display: grid; gap: 14px; }
+.dlg h3 { font-family: 'Bricolage Grotesque', system-ui, sans-serif; font-size: 1.4rem; margin: 0; }
+.fila { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+label { display: grid; gap: 4px; font-size: .9rem; color: var(--muted); }
+label input {
+  background: var(--bg); border: 1px solid var(--line); color: var(--text);
+  padding: 10px 12px; border-radius: 8px;
+}
+.pie { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
+
+#aviso {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+  background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--ok);
+  padding: 12px 18px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .2s;
+  max-width: calc(100vw - 32px);
+}
+#aviso.ver { opacity: 1; }
+#aviso.error { border-left-color: var(--danger); }
+@media (max-width: 480px) { .fila { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Películas</h1>
+    <p id="conteo">Cargando catálogo…</p>
+  </div>
+  <div class="tools">
+    <input class="buscar" id="buscar" type="search" placeholder="Buscar por nombre o director" aria-label="Buscar películas">
+    <button class="primario" id="btnNueva">Agregar película</button>
+  </div>
+</header>
+
+<main>
+  <div class="grid" id="grid"></div>
+  <p class="vacio" id="vacio" hidden></p>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog" class="dlg" id="form">
+    <h3 id="dlgTitulo">Agregar película</h3>
+    <label>Nombre
+      <input name="nombre" required>
+    </label>
+    <label>Director
+      <input name="director" required>
+    </label>
+    <div class="fila">
+      <label>Duración (min)
+        <input name="duracion" type="number" min="1" required>
+      </label>
+      <label>Año
+        <input name="año" type="number" min="1888" max="2100" required>
+      </label>
+      <label>Calificación
+        <input name="calificacion" type="number" min="0" max="10" step="0.1" required>
+      </label>
+    </div>
+    <label>URL de la imagen
+      <input name="imagen" type="url" placeholder="https://…" required>
+    </label>
+    <div class="pie">
+      <button type="button" id="btnCancelar">Cancelar</button>
+      <button type="submit" class="primario" id="btnGuardar">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="aviso" role="status" aria-live="polite"></div>
+
+<script>
+// La página se sirve desde el mismo servidor Express, así que no hace falta URL base.
+const API = '';
+
+const SIN_IMAGEN = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300"><rect width="200" height="300" fill="#2b3040"/>' +
+  '<text x="100" y="155" fill="#9aa0b0" font-family="sans-serif" font-size="16" text-anchor="middle">Sin imagen</text></svg>'
+);
+
+const $ = (id) => document.getElementById(id);
+const grid = $('grid'), dlg = $('dlg'), form = $('form');
+let peliculas = [];
+let editandoId = null;
+
+function aviso(texto, esError = false) {
+  const el = $('aviso');
+  el.textContent = texto;
+  el.className = 'ver' + (esError ? ' error' : '');
+  clearTimeout(aviso.t);
+  aviso.t = setTimeout(() => el.classList.remove('ver'), 2800);
+}
+
+async function pedir(ruta, opciones = {}) {
+  const res = await fetch(API + ruta, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opciones
+  });
+  const datos = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(datos.mensaje || 'Error ' + res.status);
+  return datos;
+}
+
+async function cargar() {
+  try {
+    const r = await pedir('/peliculas');
+    peliculas = r.datos;
+    pintar();
+  } catch (e) {
+    $('conteo').textContent = 'No se pudo conectar con la API';
+    aviso('No se pudo cargar. ¿Está corriendo el servidor en el puerto 3000?', true);
+  }
+}
+
+function pintar() {
+  const q = $('buscar').value.trim().toLowerCase();
+  const lista = peliculas.filter(p =>
+    (p.nombre || '').toLowerCase().includes(q) || (p.director || '').toLowerCase().includes(q));
+
+  $('conteo').textContent = peliculas.length + (peliculas.length === 1 ? ' película en el catálogo' : ' películas en el catálogo');
+  grid.innerHTML = '';
+
+  const vacio = $('vacio');
+  vacio.hidden = lista.length > 0;
+  if (!lista.length) {
+    vacio.textContent = peliculas.length ? 'Ninguna película coincide con la búsqueda.' : 'Aún no hay películas. Agrega la primera.';
+  }
+
+  for (const p of lista) {
+    const card = document.createElement('article');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="poster">
+        <img alt="">
+        <span class="nota"></span>
+      </div>
+      <div class="info">
+        <h2></h2>
+        <span class="dir"></span>
+        <span class="meta"></span>
+        <div class="acciones">
+          <button data-accion="editar">Editar</button>
+          <button class="peligro" data-accion="eliminar">Eliminar</button>
+        </div>
+      </div>`;
+    const img = card.querySelector('img');
+    img.src = p.imagen || SIN_IMAGEN;
+    img.alt = 'Póster de ' + p.nombre;
+    img.onerror = () => { img.onerror = null; img.src = SIN_IMAGEN; };
+    card.querySelector('.nota').textContent = '★ ' + p.calificacion;
+    card.querySelector('h2').textContent = p.nombre;
+    card.querySelector('.dir').textContent = p.director;
+    card.querySelector('.meta').textContent = p['año'] + ', ' + p.duracion + ' min';
+    card.querySelector('[data-accion="editar"]').onclick = () => abrir(p);
+    card.querySelector('[data-accion="eliminar"]').onclick = () => eliminar(p);
+    grid.appendChild(card);
+  }
+}
+
+function abrir(p = null) {
+  editandoId = p ? p.id : null;
+  $('dlgTitulo').textContent = p ? 'Editar película' : 'Agregar película';
+  form.reset();
+  if (p) {
+    for (const campo of ['nombre', 'director', 'duracion', 'año', 'calificacion', 'imagen']) {
+      form.elements[campo].value = p[campo];
+    }
+  }
+  dlg.showModal();
+}
+
+form.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const f = form.elements;
+  const cuerpo = {
+    nombre: f.nombre.value.trim(),
+    director: f.director.value.trim(),
+    duracion: Number(f.duracion.value),
+    imagen: f.imagen.value.trim(),
+    'año': Number(f['año'].value),
+    calificacion: Number(f.calificacion.value)
+  };
+  try {
+    if (editandoId === null) {
+      const r = await pedir('/peliculas', { method: 'POST', body: JSON.stringify(cuerpo) });
+      aviso(r.mensaje);
+    } else {
+      const r = await pedir('/peliculas/' + editandoId, { method: 'PUT', body: JSON.stringify(cuerpo) });
+      aviso(r.mensaje);
+    }
+    dlg.close();
+    cargar();
+  } catch (e) {
+    aviso(e.message, true);
+  }
+});
+
+async function eliminar(p) {
+  if (!confirm('¿Eliminar "' + p.nombre + '"?')) return;
+  try {
+    const r = await pedir('/peliculas/' + p.id, { method: 'DELETE' });
+    aviso(r.mensaje);
+    cargar();
+  } catch (e) {
+    aviso(e.message, true);
+  }
+}
+
+$('btnNueva').onclick = () => abrir();
+$('btnCancelar').onclick = () => dlg.close();
+$('buscar').addEventListener('input', pintar);
+cargar();
+</script>
+</body>
+</html>
